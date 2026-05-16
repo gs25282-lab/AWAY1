@@ -1,0 +1,146 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.email == 'gs25282@gsgh.hs.kr' && request.auth.token.email_verified == true;
+    }
+
+    // User Profile Rules
+    match /users/{userId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn(); // For searching friends
+      allow create: if isOwner(userId) && isValidUser(incoming());
+      allow update: if (isOwner(userId) || isAdmin()) && isValidUser(incoming()) && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'friends', 'fcmToken', 'email', 'uid', 'isSecretMode'])
+      );
+
+      function isValidUser(data) {
+        return data.uid is string &&
+               data.email is string &&
+               data.displayName is string &&
+               data.displayName.size() <= 100;
+      }
+
+      // Subcollection: Availability
+      match /availability/{date} {
+        // Allow reading if owner OR if (not secret mode OR is friend)
+        allow read: if isOwner(userId) || (isSignedIn() && (
+          !get(/databases/$(database)/documents/users/$(userId)).data.get('isSecretMode', false) ||
+          request.auth.uid in get(/databases/$(database)/documents/users/$(userId)).data.friends
+        ));
+        allow write: if isOwner(userId);
+      }
+    }
+
+    // Group Rules
+    match /groups/{groupId} {
+      allow get: if isSignedIn(); 
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && isValidGroup(incoming()) && (request.auth.uid in incoming().members);
+      allow update: if isSignedIn() && (request.auth.uid in existing().members || isAdmin()) && isValidGroup(incoming());
+      allow delete: if isSignedIn() && (existing().createdBy == request.auth.uid || isAdmin());
+
+      function isValidGroup(data) {
+        return data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+               data.members is list && data.members.size() >= 1;
+      }
+
+      // Subcollection: Messages
+      match /messages/{messageId} {
+        allow read: if isSignedIn() && (request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.members || isAdmin());
+        allow create: if isSignedIn() && (request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.members) && isValidMessage(incoming());
+        
+        function isValidMessage(data) {
+          return data.content is string && data.senderId == request.auth.uid;
+        }
+      }
+
+      // Subcollection: Availability (within group)
+      match /availability/{userId} {
+        allow read: if isSignedIn();
+        allow write: if isOwner(userId);
+      }
+    }
+
+    // Schedule Rules
+    match /schedules/{scheduleId} {
+      // Allow single document get if user is a member or owner, or if public and not secret-mode-sensitive (usually we hide schedules of secret users)
+      allow get: if isSignedIn() && (
+        (request.auth.uid in resource.data.get('members', [])) || 
+        (resource.data.ownerId == request.auth.uid) ||
+        (!get(/databases/$(database)/documents/users/$(resource.data.ownerId)).data.get('isSecretMode', false)) ||
+        isAdmin()
+      );
+
+      // Allow listing ONLY based on fields in the schedule document itself
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() && isValidSchedule(incoming());
+      allow update: if isSignedIn() && isValidSchedule(incoming()) && (
+        isAdmin() || 
+        (existing().ownerId == request.auth.uid) || 
+        (request.auth.uid in existing().get('members', [])) ||
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['members']) &&
+          incoming().members.hasAll(existing().get('members', [])) &&
+          incoming().members.size() == existing().get('members', []).size() + 1 &&
+          (request.auth.uid in incoming().members)
+        )
+      );
+      allow delete: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+
+      // Subcollection: Schedule Messages
+      match /messages/{messageId} {
+        allow read: if isSignedIn() && (request.auth.uid in get(/databases/$(database)/documents/schedules/$(scheduleId)).data.get('members', []) || get(/databases/$(database)/documents/schedules/$(scheduleId)).data.ownerId == request.auth.uid || isAdmin());
+        allow create: if isSignedIn() && (request.auth.uid in get(/databases/$(database)/documents/schedules/$(scheduleId)).data.get('members', []) || get(/databases/$(database)/documents/schedules/$(scheduleId)).data.ownerId == request.auth.uid) && isValidMessage(incoming());
+        
+        function isValidMessage(data) {
+          return data.content is string && data.senderId == request.auth.uid;
+        }
+      }
+
+      function isValidSchedule(data) {
+        return data.date is string &&
+               data.get('title', '') is string &&
+               data.get('members', []) is list;
+      }
+    }
+
+    // Notification Rules
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && (resource.data.toUserId == request.auth.uid || resource.data.fromUserId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.toUserId == request.auth.uid || resource.data.fromUserId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && incoming().fromUserId == request.auth.uid;
+      allow update: if isSignedIn() && (resource.data.toUserId == request.auth.uid || resource.data.fromUserId == request.auth.uid || isAdmin()) && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+      );
+      allow delete: if isSignedIn() && (resource.data.toUserId == request.auth.uid || isAdmin());
+    }
+  }
+}

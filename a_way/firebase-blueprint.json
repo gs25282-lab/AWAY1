@@ -1,0 +1,142 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile and social info",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "friends": { "type": "array", "items": { "type": "string" } },
+        "isSecretMode": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName"]
+    },
+    "Group": {
+      "title": "Group",
+      "description": "A group of friends for planning",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "members": { "type": "array", "items": { "type": "string" } },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "members", "createdBy"]
+    },
+    "Place": {
+      "title": "Place",
+      "description": "A specific location to visit",
+      "type": "object",
+      "properties": {
+        "placeId": { "type": "string" },
+        "name": { "type": "string" },
+        "address": { "type": "string" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "openingHours": { "type": "object" },
+        "addedBy": { "type": "string" }
+      },
+      "required": ["placeId", "name", "lat", "lng"]
+    },
+    "Schedule": {
+      "title": "Schedule",
+      "description": "A planned outing",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "groupId": { "type": "string" },
+        "date": { "type": "string", "format": "date" },
+        "places": {
+          "type": "array",
+          "items": { "$ref": "#/entities/Place" }
+        },
+        "optimizedOrder": { "type": "array", "items": { "type": "integer" } },
+        "travelMode": { "type": "string", "enum": ["WALKING", "TRANSIT", "DRIVING"] },
+        "status": { "type": "string", "enum": ["PLANNING", "CONFIRMED", "COMPLETED"] },
+        "lastOptimizedAt": { "type": "string", "format": "date-time" },
+        "memo": { "type": "string" },
+        "meetingPoint": { "$ref": "#/entities/Place" },
+        "createdBy": { "type": "string" }
+      },
+      "required": ["groupId", "date", "places", "createdBy"]
+    },
+    "Availability": {
+      "title": "Availability",
+      "description": "User availability for a group outing",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string" },
+        "userId": { "type": "string" },
+        "date": { "type": "string", "format": "date" },
+        "timeBlocks": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["groupId", "userId", "date", "timeBlocks"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "A chat message within a group",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderPhoto": { "type": "string" },
+        "content": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "senderId", "content", "timestamp"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "A user notification for friend requests or invitations",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "toUserId": { "type": "string" },
+        "fromUserId": { "type": "string" },
+        "fromUserName": { "type": "string" },
+        "fromUserPhoto": { "type": "string" },
+        "type": { "type": "string", "enum": ["friend_request", "schedule_invite", "friend_added_you"] },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "data": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["toUserId", "fromUserId", "type", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User documents"
+    },
+    "/notifications/{notificationId}": {
+      "schema": "Notification",
+      "description": "User notifications"
+    },
+    "/groups/{groupId}": {
+      "schema": "Group",
+      "description": "Group documents"
+    },
+    "/groups/{groupId}/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Chat messages for a group"
+    },
+    "/groups/{groupId}/availability/{userId}": {
+      "schema": "Availability",
+      "description": "User specific availability within a group"
+    },
+    "/schedules/{scheduleId}": {
+      "schema": "Schedule",
+      "description": "Schedule documents"
+    },
+    "/schedules/{scheduleId}/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Chat messages for a schedule"
+    }
+  }
+}

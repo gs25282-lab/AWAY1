@@ -1,0 +1,12 @@
+{
+  "name": "A:WAY",
+  "description": "An AI-powered group schedule optimizer that finds the best routes and visiting order for your outings with friends.",
+  "requestFramePermissions": [
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "AI Route Optimization",
+    "Real-time Group Planning",
+    "Smart Place Recommendations"
+  ]
+}
